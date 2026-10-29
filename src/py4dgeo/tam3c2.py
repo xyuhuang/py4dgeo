@@ -16,7 +16,8 @@ nearby epochs in time.
   points are ever down-weighted.
 - ``normal_radii`` and ``max_window_ratio`` may be lists; the best
   (radius, ratio) pair is selected per corepoint on the reference epoch by
-  planarity of an aggregated spherical neighborhood.
+  planarity of an aggregated spherical neighborhood. Only the radius
+  dimension of that selection is effective - see ``max_window_ratio``.
 - Per-call diagnostics are available via ``diagnostics()`` /
   ``save_diagnostics()``.
 
@@ -154,7 +155,12 @@ class TAM3C2(M3C2LikeAlgorithm):
         ``calculate_distances``. Each epoch must have ``timestamp`` set.
     max_window_ratio : float or list of float
         Fraction of ``|t_target - t_ref|`` used as the maximum half-window for
-        time-adaptive aggregation. May be a list for multi-scale selection.
+        time-adaptive aggregation. A list is accepted for multi-scale
+        selection but is not recommended: the selection sphere stops at
+        ``required_points``, which the centre epoch alone usually supplies, so
+        every ratio sees the same points, the planarity ties and the first
+        listed ratio wins - and that ratio then also caps the cylinder. Pass
+        one value; a warning is logged otherwise.
     normal_radii : float or list of float
         Spherical radius (or radii) used for PCA-based normal estimation on
         the aggregated reference neighborhood.
@@ -265,6 +271,7 @@ class TAM3C2(M3C2LikeAlgorithm):
         self._opt_scale_idx: Optional[np.ndarray] = None  # (n_cp,)
         self._scale_combinations: Optional[List[Tuple[float, float]]] = None
         self._ref_cache_key = None
+        self._warned_window_ratios = False
 
         # Diagnostics. Every _PER_TARGET_DIAG entry is a list with one (n_cp,)
         # array per target; "scale_idx" is the selection of the latest target.
@@ -494,7 +501,22 @@ class TAM3C2(M3C2LikeAlgorithm):
         normal_radii = self._as_list(self.normal_radii)
         if any(sr <= 0 for sr in normal_radii):
             raise Py4DGeoError(f"normal_radii must be positive, got {normal_radii}")
-        combos = [(sr, wr) for sr in normal_radii for wr in self._check_window_ratios()]
+        window_ratios = self._check_window_ratios()
+        if len(window_ratios) > 1 and not self._warned_window_ratios:
+            # Measured on benchmark 3 (N_req 4): the sphere borrows an epoch at
+            # <9% of corepoints, and 99.8-100% of them select whichever ratio
+            # is listed first.
+            logger.warning(
+                "%s: max_window_ratio=%s is not selected by planarity in practice - "
+                "the selection sphere stops at required_points, so the ratios tie "
+                "and the first one (%g) wins almost everywhere, also capping the "
+                "cylinder. Pass a single value.",
+                self.name,
+                window_ratios,
+                window_ratios[0],
+            )
+            self._warned_window_ratios = True
+        combos = [(sr, wr) for sr in normal_radii for wr in window_ratios]
         self._scale_combinations = combos
 
         # Same basis as the cylinder: the reference/target gap.

@@ -73,9 +73,12 @@ class TAM3C2ICI(TAM3C2):
 
     Coverage policy
     ---------------
-    ``required_points`` becomes a floor rather than a target: below it epochs
-    are accepted unconditionally (a conflict only raises the ``ici_early`` flag)
-    so completeness is never traded away, and above it the data decide. This
+    ``required_points`` becomes a floor rather than a target: the test is
+    evaluated only once ``required_points`` points have been accumulated, and
+    while the neighbourhood is still below the floor, epochs are accepted
+    unconditionally (a conflict raises the ``ici_early`` flag and restarts the
+    test from that step) so completeness is never traded away; above it the
+    data decide. This
     also means depth routinely exceeds ``required_points``, unlike in the
     parent class.
 
@@ -90,11 +93,6 @@ class TAM3C2ICI(TAM3C2):
         Half-width of the confidence intervals in standard errors. Larger is
         more permissive (deeper borrowing). Default 2.0.
     """
-
-    #: Accumulated points needed before the interval test may fire. Below this
-    #: the half-width is dominated by the error in its own sigma estimate
-    #: (relative standard error ``1/sqrt(2*(n-1))``) and the rule stops on noise.
-    MIN_POINTS_FOR_TEST = 8
 
     def __init__(self, *, ici_kappa: float = 2.0, **kwargs):
         super().__init__(**kwargs)
@@ -151,7 +149,8 @@ class TAM3C2ICI(TAM3C2):
             cand_n = nb.total + len(pts)
             cand_mean = cand_sum / cand_n
 
-            if not hist or cand_n < self.MIN_POINTS_FOR_TEST:
+            # The test needs required_points accumulated (and >= 2 for a std).
+            if not hist or cand_n < max(2, self.required_points):
                 conflict = False
             else:
                 var = max(
