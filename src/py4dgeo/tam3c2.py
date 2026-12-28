@@ -719,6 +719,9 @@ class TAM3C2(M3C2LikeAlgorithm):
         self._scale_time_gap = time_gap
         self._ensure_ref_scale_cache(epoch1)
 
+        # As in py4dgeo's C++ M3C2, the cylinder is at least as long as wide
+        half_length = max(self.max_distance, self.cyl_radius)
+
         distances = np.full(n_cp, np.nan)
         uncertainties = np.full(n_cp, np.nan, dtype=UNCERTAINTY_DTYPE)
         diag = self._empty_diag_arrays(n_cp)
@@ -732,11 +735,11 @@ class TAM3C2(M3C2LikeAlgorithm):
 
             ref_pack = self._aggregate_cylinder(
                 cp, normal, ref_time, ref_exclude_idx,
-                self.cyl_radius, self.max_distance, max_window,
+                self.cyl_radius, half_length, max_window,
             )
             tgt_pack = self._aggregate_cylinder(
                 cp, normal, tgt_time, tgt_exclude_idx,
-                self.cyl_radius, self.max_distance, max_window,
+                self.cyl_radius, half_length, max_window,
             )
             self._store_pack_diag(diag, i, ref_pack, tgt_pack)
             ref_pts, ref_dt, ref_eidx, _, _, w_r = ref_pack

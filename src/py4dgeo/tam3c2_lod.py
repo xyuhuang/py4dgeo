@@ -111,7 +111,9 @@ def side_components(p, w, e):
     f = Wj / W
     A = float(np.sum(f * (pj - pbar) ** 2))
     sw2_all = float(np.sum(f * s2j_ml))
-    m2 = den_j > 0                    # 单点期对"期内有多散"没有信息
+    # 单点期对"期内有多散"没有信息。按点数判断: den_j 对单点期理论上为 0,
+    # 但浮点舍入可能留下 ~1e-17 的正数, 用 den_j > 0 会时而把单点期算进 sw2。
+    m2 = nj > 1
     sw2 = (float(np.sum(Wj[m2] * s2j_unb[m2]) / np.sum(Wj[m2]))
            if m2.any() else 0.0)
 
